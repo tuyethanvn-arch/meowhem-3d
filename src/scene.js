@@ -54,7 +54,7 @@ function catModel(cat) {
   return {g,tail}
 }
 
-export function createScene(stage, initialCat) {
+export function createScene(stage, initialCat, initialMap) {
   const renderer = new T.WebGLRenderer({antialias:true})
   renderer.setPixelRatio(Math.min(devicePixelRatio,1.65))
   stage.append(renderer.domElement)
@@ -62,31 +62,60 @@ export function createScene(stage, initialCat) {
   world.background = new T.Color('#b681cb')
   world.fog = new T.Fog('#b681cb',14,35)
   const camera = new T.PerspectiveCamera(42,1,.1,70)
-  world.add(new T.HemisphereLight('#fff0dc','#ac69bc',2.1))
+  world.add(new T.HemisphereLight('#ffffff','#d4e5ff',2.3))
   const light = new T.DirectionalLight('#fff0d1',2.3)
   light.position.set(-3,8,5)
   world.add(light)
 
-  piece(world,box,'#9767b6',[0,-.27,-13],[80,.4,72])
-  piece(world,box,'#5a447d',[0,-.12,-10],[6.25,.24,36])
+  const ground=piece(world,box,'#a9e8b3',[0,-.27,-13],[80,.4,72])
+  const road=piece(world,box,'#ffd0df',[0,-.12,-10],[6.25,.24,36])
+  ground.material=ground.material.clone();road.material=road.material.clone()
   const stripes = []
   for (let n=0;n<16;n++) {
     const marker = new T.Group()
     for (const x of [-3.12,-1,1,3.12]) {
-      piece(marker,box,Math.abs(x)>3?'#f4a3aa':'#aa87bc',[x,.016,0],[.045,.025,.88])
+      piece(marker,box,'#ffffff',[x,.016,0],[.045,.025,.88])
     }
     world.add(marker)
     stripes.push(marker)
   }
-  for (let n=0;n<13;n++) {
-    for (const side of [-1,1]) {
-      const x=side*(4.2+(n%3)*.71), z=5-n*3.2
-      const height=1.3+(n%4)*.65
-      piece(world,box,['#e98ba7','#b596d6','#efb494'][n%3],[x,height/2-.1,z],[1.45,height,1.55])
-      piece(world,box,'#694679',[x,height-.12,z],[1.65,.18,1.73])
-      for (const offset of [-.4,.4]) piece(world,box,'#ffe2ae',[x+offset,height*.59,z+.78],[.28,.34,.04])
+  const scenery=new T.Group();world.add(scenery)
+  const ringGeometry=new T.TorusGeometry(.83,.085,6,22)
+  function setMap(map){
+    if(!map)return
+    world.background.set(map.sky);world.fog.color.set(map.sky)
+    ground.material.color.set(map.ground);road.material.color.set(map.road);scenery.clear()
+    const [a,b,c]=map.colors
+    for(let n=0;n<11;n++)for(const side of [-1,1]){
+      const g=new T.Group();g.position.set(side*(4.5+n%3*.7),0,5-n*3.5);scenery.add(g)
+      const color=map.colors[(n+(side>0?1:0))%3],h=1.5+n%3*.4
+      if(map.theme==='candy'){
+        piece(g,can,'#fff4e4',[0,.65,0],[.10,1.3,.10]);piece(g,sphere,color,[0,1.6,0],[.72,.72,.36])
+        for(let i=0;i<5;i++)piece(g,sphere,'#fffaf0',[Math.cos(i*1.26)*.36,1.6+Math.sin(i*1.26)*.36,.32],[.10,.10,.04])
+      }else if(map.theme==='beach'){
+        piece(g,can,'#c4976b',[0,h/2,0],[.17,h,.17])
+        for(let i=0;i<5;i++){const leaf=piece(g,sphere,'#48b980',[Math.cos(i*1.26)*.45,h,Math.sin(i*1.26)*.45],[.26,.14,.78]);leaf.rotation.y=-i*1.26}
+        piece(g,sphere,color,[.85,.22,.35],[.37,.25,.37])
+      }else if(map.theme==='garden'){
+        piece(g,can,'#ad8067',[0,.7,0],[.13,1.4,.13]);for(let i=0;i<3;i++)piece(g,sphere,color,[(i-1)*.43,1.55+(i%2)*.37,0],[.63,.58,.62])
+      }else if(map.theme==='forest'){
+        piece(g,can,'#fff0d5',[0,.56,0],[.25,1.1,.25]);piece(g,sphere,color,[0,1.18,0],[.85,.46,.85])
+        for(let i=0;i<4;i++)piece(g,sphere,'#fff6df',[Math.cos(i*1.57)*.43,1.48,Math.sin(i*1.57)*.43],[.13,.04,.13])
+      }else if(map.theme==='park'){
+        piece(g,box,'#fff2df',[0,.65,0],[1.35,1.3,1.15]);piece(g,cone,color,[0,1.78,0],[1,1,.9]);piece(g,sphere,b,[0,2.4,0],[.19,.23,.19]);piece(g,box,a,[0,.65,.59],[.44,.52,.06])
+      }else if(map.theme==='snow'){
+        for(let i=0;i<3;i++)piece(g,sphere,'#fff',[0,.45+i*.59,0],[.58-i*.13,.56-i*.13,.58-i*.13])
+        piece(g,cone,color,[0,1.94,0],[.42,.45,.42]);piece(g,sphere,'#ff9c65',[0,1.65,.32],[.10,.09,.19])
+      }else if(map.theme==='lantern'){
+        piece(g,can,'#b56e63',[0,h/2,0],[.09,h,.09]);piece(g,sphere,color,[0,h+.25,0],[.43,.58,.43]);for(const y of [h-.30,h+.80])piece(g,can,'#ffdf7e',[0,y,0],[.27,.09,.27])
+      }else{
+        piece(g,sphere,color,[0,h,0],[.66,.66,.66]);piece(g,ringGeometry,b,[0,h,0],[1,1,1]).rotation.x=1.18
+      }
+      if(n%2===0)piece(g,sphere,c,[-side*.75,.16,.65],[.35,.16,.35])
     }
+    for(let i=0;i<8;i++)for(let j=0;j<3;j++)piece(scenery,sphere,'#fff',[(i%4-1.5)*9+j*.72,5.8+i%3*.35,-10-Math.floor(i/4)*18],[.85,.38,.46])
   }
+  setMap(initialMap)
   const shadow = piece(world,sphere,'#443061',[0,.03,2],[.72,.035,.63])
   let cat
   function setCat(data) {
@@ -152,5 +181,5 @@ export function createScene(stage, initialCat) {
     camera.lookAt(running?0:portrait?0:-.6,running?.45:1.13,running?-4:1.3)
     renderer.render(world,camera)
   }
-  return {setCat,item,remove,draw}
+  return {setCat,setMap,item,remove,draw}
 }

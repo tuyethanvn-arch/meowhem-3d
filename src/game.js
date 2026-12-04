@@ -21,6 +21,21 @@ export const cats = [
   ['Somali Đuôi Lửa','#db8752','#923957',1920,34,'Chốt đơn combo, lẹ lẹ!']
 ].map(([name, color, accent, best, cost, quote], id) => ({id,name,color,accent,best,cost,quote}))
 
+export const maps=[
+ ['🍭','Phố Kẹo Ngọt',0,'#a2e9ff','#a5e7b0','#ffd2df','#ff7eab','#ffe490','#aa9cf0','candy'],
+ ['🌴','Biển Cá Hồi',200,'#76d9ff','#ffdf9c','#ffe9bc','#ff906c','#65cfa0','#6cd9dd','beach'],
+ ['🌸','Vườn Anh Đào',450,'#cbeeff','#a9e9a1','#ffdbdc','#ff94b6','#ffc9e5','#a3d882','garden'],
+ ['🍄','Rừng Nấm Mèo',750,'#b4efed','#82d7ab','#c6edb1','#ff8b7e','#ffcf74','#9ed4ff','forest'],
+ ['🎡','Công Viên Cầu Vồng',1100,'#97e2ff','#bce7d4','#ebd7ff','#ff8bab','#ffe06e','#8cbdff','park'],
+ ['❄️','Làng Tuyết Kem',1500,'#a9dfff','#f3fcff','#d6eaff','#8dcaff','#ffd7ed','#a3aaf0','snow'],
+ ['🏮','Phố Đèn Lồng',1950,'#ffcead','#ffd9af','#f6c3a1','#ff777b','#ffcf60','#b3a6ed','lantern'],
+ ['🪐','Thiên Hà Pate',2500,'#a9a4fa','#c7b9f4','#d5c8fc','#ffb1d7','#a0f4ff','#ffe38f','space']
+].map(([icon,name,best,sky,ground,road,a,b,c,theme],id)=>({id,icon,name,best,sky,ground,road,colors:[a,b,c],theme,speed:1+id*.05}))
+export const decor=[['bed','🛏️','Nệm mây',5],['plant','🪴','Chậu cây chill',7],['tower','🗼','Tháp leo mèo',12],['toy','🧶','Bóng len',4],['lamp','🌈','Đèn cầu vồng',9],['sofa','🛋️','Sofa hoàng gia',15],['pool','🫧','Bể bóng',18],['crown','👑','Vương miện pate',22]].map(([id,icon,name,cost])=>({id,icon,name,cost}))
+export function selectMap(p,id){if(!Number.isInteger(id)||!maps[id]||p.best<maps[id].best)return false;p.map=id;return true}
+export function buyDecor(p,id){const d=decor.find(x=>x.id===id);if(!d||p.decor.includes(id)||p.pate<d.cost)return false;p.pate-=d.cost;p.decor.push(id);return true}
+export function careCat(p,id,feed=false){if(!p.unlocked.includes(id)||(feed&&p.pate<1)||(p.care[id]||0)>=100)return false;if(feed)p.pate--;p.care[id]=Math.min(100,(p.care[id]||0)+(feed?10:2));return true}
+
 export const saveKey = 'meowhem-pate-rush-v1'
 const validAmount = value => Number.isSafeInteger(value) && value >= 0 ? value : 0
 
@@ -30,9 +45,12 @@ export function readProgress(storage) {
     const unlocked = [0, ...cats.slice(1).filter(cat =>
       Array.isArray(data.unlocked) && data.unlocked.includes(cat.id)).map(cat => cat.id)]
     return {best:validAmount(data.best), pate:validAmount(data.pate), unlocked,
-      selected:unlocked.includes(data.selected) ? data.selected : 0}
+      selected:unlocked.includes(data.selected) ? data.selected : 0,
+      map:maps[data.map]&&maps[data.map].best<=validAmount(data.best)?maps[data.map].id:0,
+      decor:decor.filter(d=>Array.isArray(data.decor)&&data.decor.includes(d.id)).map(d=>d.id),
+      care:Object.fromEntries(unlocked.filter(id=>validAmount(data.care?.[id])>0).map(id=>[id,Math.min(100,validAmount(data.care[id]))]))}
   } catch {
-    return {best:0,pate:0,unlocked:[0],selected:0}
+    return {best:0,pate:0,unlocked:[0],selected:0,map:0,decor:[],care:{}}
   }
 }
 

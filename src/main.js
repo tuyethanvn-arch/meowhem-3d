@@ -1,5 +1,5 @@
 import './style.css'
-import { cats, move, newRun, readProgress, resolve, saveKey, selectCat } from './game.js'
+import { cats, maps, decor, selectMap, buyDecor, careCat, move, newRun, readProgress, resolve, saveKey, selectCat } from './game.js'
 import { createScene } from './scene.js'
 
 const byId = id => document.getElementById(id)
@@ -8,7 +8,7 @@ try { storage = window.localStorage } catch { /* Play in memory. */ }
 const progress = readProgress(storage)
 let run = newRun(), mode = 'ready'
 let entries = [], lastTime, elapsed = 0, untilSpawn = 0, distance = 0, speechUntil = 0
-const arena = byId('arena'), closet = byId('closet')
+const arena = byId('arena'), closet = byId('closet'), worldPanel=byId('world-panel')
 let scene
 
 // Optional Vietnamese narration; no remote TTS service or audio download required.
@@ -151,6 +151,10 @@ function stats() {
   byId('health').textContent = '♥'.repeat(run.health)
   byId('health').setAttribute('aria-label', run.health + ' mạng')
   byId('combo').textContent = 'Combo ×' + run.combo
+  byId('map-label').textContent=maps[progress.map].icon+' '+maps[progress.map].name
+  const next=maps.find(map=>map.best>progress.best)
+  byId('next-map').textContent=next?'Map tiếp: '+next.name+' · '+progress.best+'/'+next.best+' điểm':'Đã mở đủ 8 bản đồ!'
+  byId('next-meter').max=next?next.best:1;byId('next-meter').value=next?progress.best:1
 }
 
 function speak(line, priority = false) {
@@ -178,7 +182,7 @@ function clearItems() {
 function update(dt) {
   elapsed += dt
   untilSpawn -= dt
-  const speed = Math.min(12, 5.4 + elapsed * .11)
+  const speed = Math.min(12, 5.4 + elapsed * .11)*maps[progress.map].speed
   distance += speed * dt
   if (untilSpawn <= 0) {
     const lane = Math.floor(Math.random()*3)-1
@@ -196,12 +200,15 @@ function update(dt) {
     const previous = entry.z
     entry.z += speed * dt
     if (previous < 2 && entry.z >= 2) {
+      const previousBest=progress.best
       const result = resolve(run,progress,entry)
       if (result) {
         save()
         if (result==='hit') speak(quip(run.health ? 'hit' : 'over'), !run.health)
         if (result==='pate') speak('+2 pate! ' + quip('pate'))
         if (result==='fish' && (run.combo===1 || run.combo%5===0)) speak(quip(run.combo>1?'combo':'fish'))
+        const unlocked=maps.filter(map=>map.best>previousBest&&map.best<=progress.best)
+        if(unlocked.length)speak('Đã mở map '+unlocked.at(-1).name+'! Xịn quá trời!',true)
       }
       stats()
       if (!run.health) {
@@ -250,7 +257,7 @@ const shift = direction => { if (mode === 'playing') move(run,direction) }
 byId('left').onclick = () => shift(-1)
 byId('right').onclick = () => shift(1)
 document.addEventListener('keydown', event => {
-  if (closet.open) return
+  if (closet.open || worldPanel.open) return
   const direction = {arrowleft:-1,arrowright:1,a:-1,d:1}[event.key.toLowerCase()]
   if (direction && mode === 'playing') {
     event.preventDefault()
@@ -305,8 +312,55 @@ function renderCloset(focusId) {
 }
 byId('crew').onclick = () => { pause(); renderCloset(); closet.showModal() }
 byId('close').onclick = () => closet.close()
+const el=(tag,cls='',txt)=>{const e=document.createElement(tag);e.className=cls;if(txt!==undefined)e.textContent=txt;return e}
+function action(label,fn,disabled=false){const b=el('button','world-action',label);b.disabled=disabled;b.onclick=fn;return b}
+let panelMode='maps'
+function showPanel(mode){pause();panelMode=mode;renderPanel();if(!worldPanel.open)worldPanel.showModal()}
+function renderPanel(){
+  byId('world-title').textContent={maps:'🗺️ Thế giới mèo',house:'🏠 Nhà mèo',shop:'🛍️ Shopping mèo'}[panelMode]
+  byId('world-wallet').textContent='🥫 '+progress.pate+' pate ảo'
+  const content=byId('world-content');content.replaceChildren()
+  if(panelMode==='maps'){
+    content.append(el('p','world-hint','Đạt kỷ lục để mở khóa. Bạn có thể chọn lại map cũ.'))
+    const grid=el('div','map-grid')
+    for(const map of maps){
+      const card=el('article','map-card'),ready=progress.best>=map.best,selected=progress.map===map.id
+      card.style.setProperty('--sky',map.sky);card.style.setProperty('--ground',map.ground)
+      card.append(el('div','map-icon',map.icon),el('strong','',map.name),el('small','',selected?'Đang chọn':ready?'Đã mở khóa':'🔒 '+map.best+' điểm'),action(selected?'Đang chơi':ready?'Đi tới':'Chưa mở',()=>{
+        if(!selectMap(progress,map.id))return
+        if(scene){clearItems();scene.setMap(map)}
+        mode='ready';run=newRun();elapsed=distance=untilSpawn=0;save();stats();syncMode();worldPanel.close();speak('Khám phá '+map.name+' thôi sen!',true)
+      },selected||!ready));grid.append(card)
+    }content.append(grid)
+  }else if(panelMode==='house'){
+    const room=el('div','cat-room'),furniture=el('div','furniture'),pets=el('div','room-pets')
+    room.append(el('strong','','Nhà của hội boss · '+progress.unlocked.length+'/20 mèo'))
+    furniture.append(el('span','','🪟'),el('span','','🧺'))
+    for(const item of decor.filter(d=>progress.decor.includes(d.id)))furniture.append(el('span','',item.icon))
+    for(const id of progress.unlocked){
+      const cat=cats[id],pet=el('div','room-cat'),face=el('div','cat-face')
+      face.style.setProperty('--fur',cat.color);face.append(el('span','','• ᴗ •'));pet.append(face,el('small','',cat.name));pets.append(pet)
+    }room.append(furniture,pets);content.append(room,el('p','world-hint','Vuốt ve miễn phí, cho ăn tốn 1 pate. Mèo không bị đói hay mất điểm khi bạn nghỉ.'))
+    for(const id of progress.unlocked){
+      const card=el('article','care-card'),info=el('div'),value=progress.care[id]||0,meter=el('progress')
+      meter.max=100;meter.value=value;info.append(el('strong','',cats[id].name),el('small','','Thân thiết: '+value+'/100'),meter)
+      const care=feed=>{if(careCat(progress,id,feed)){save();stats();renderPanel();speak(feed?'Pate ngon vãi!':'Gãi đúng chỗ rồi đó sen!',true)}}
+      card.append(info,action('💕 Vuốt ve',()=>care(false),value>=100),action('🥫 Cho ăn',()=>care(true),value>=100||progress.pate<1));content.append(card)
+    }
+  }else{
+    content.append(el('p','world-hint','Mua bằng pate kiếm khi chơi, không dùng tiền thật.'),action('🐈 Xem 20 mèo trong tủ',()=>{worldPanel.close();renderCloset();closet.showModal()}))
+    const grid=el('div','map-grid')
+    for(const item of decor){const owned=progress.decor.includes(item.id),card=el('article','shop-card')
+      card.append(el('div','map-icon',item.icon),el('strong','',item.name),el('small','',owned?'Đã có trong nhà':item.cost+' pate'),action(owned?'Đã mua':'Mua',()=>{if(buyDecor(progress,item.id)){save();stats();renderPanel();speak('Chốt đơn! Nhà mình xịn rồi!',true)}},owned||progress.pate<item.cost));grid.append(card)
+    }content.append(grid)
+  }
+}
+byId('maps-nav').onclick=()=>showPanel('maps')
+byId('house-nav').onclick=()=>showPanel('house')
+byId('shop-nav').onclick=()=>showPanel('shop')
+byId('world-close').onclick=()=>worldPanel.close()
 try {
-  scene = createScene(byId('stage'),cats[progress.selected])
+  scene = createScene(byId('stage'),cats[progress.selected],maps[progress.map])
   requestAnimationFrame(frame)
 } catch (error) {
   console.warn('WebGL 2 unavailable',error)

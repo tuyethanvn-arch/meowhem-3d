@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { cats, move, newRun, readProgress, resolve, saveKey, selectCat } from '../src/game.js'
+import { cats, maps, selectMap, buyDecor, careCat, move, newRun, readProgress, resolve, saveKey, selectCat } from '../src/game.js'
 
 test('fish, combo, pate, misses and end of run', () => {
   const progress = readProgress()
@@ -40,4 +40,12 @@ test('invalid save or blocked storage falls back to defaults', () => {
   assert.deepEqual(readProgress({getItem:()=>'{broken'}),readProgress())
   assert.deepEqual(readProgress({getItem:()=>{throw Error()}}),readProgress())
   assert.deepEqual(readProgress({getItem:()=>'{"selected":90,"unlocked":[90],"pate":-1}'}),readProgress())
+})
+
+test('maps, care, decor and save migration',()=>{
+ const p=readProgress();assert.equal(maps.length,8);assert.equal(selectMap(p,1),false)
+ p.best=200;assert.equal(selectMap(p,1),true);p.pate=10
+ assert.equal(buyDecor(p,'bed'),true);assert.equal(buyDecor(p,'bed'),false);assert.equal(p.pate,5)
+ assert.equal(careCat(p,0),true);assert.equal(careCat(p,0,true),true);assert.equal(p.care[0],12);assert.equal(p.pate,4)
+ assert.equal(careCat(p,99,true),false);assert.deepEqual(readProgress({getItem:()=>JSON.stringify(p)}),p)
 })
